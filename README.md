@@ -37,14 +37,14 @@ Tint reduces the two costs that dominate existing privacy pools:
 
 Measured with `forge test --match-path test/TintBenchmark.t.sol --gas-report` (run in CI by `.github/workflows/gas.yml`).
 
-**Shields:** ~100k (median over 1,000 deposits)
+**Shields:** 94,881 gas (median over 1,000 deposits)
 
 **Transfers / Unshields** (average over 100 operations):
 
-| Circuit (inputs × outputs × withdrawals) | Gas  |
-| ---------------------------------------- | ---- |
-| 1×1×1                                    | ~389k |
-| 5×5×2                                    | ~561k |
+| Circuit (inputs × outputs × withdrawals) | Gas     |
+| ---------------------------------------- | ------- |
+| 1×1×1                                    | 389,443 |
+| 5×5×2                                    | 577,359 |
 
 ## Arbitrary Note Ownership Rules
 

@@ -18,7 +18,7 @@ sol!(
     #[derive(Debug)]
     interface IPrivacyPool {
         struct Operation {
-            /// @dev Live prefix of the public-signal vector, `FRONTIER_OFFSET + histDepth` long.
+            /// @dev Live prefix of the public-signal vector, `FRONTIER_OFFSET + frontier.len()` long.
             bytes32[] pub;
             Context context;
             ProofLib.Proof proof;
@@ -49,7 +49,7 @@ sol!(
         function preVerify(bytes32 slot, IPrivacyPool.Operation calldata operation) public;
         function executePreVerified(bytes32 slot, IPrivacyPool.Operation calldata operation) public;
         function isSpent(bytes32 nullifierHash) external view returns (bool);
-        function verifyFrontier(uint256 histRanks, uint256 histDepth, uint256 histCount, bytes32[] calldata frontier) external view returns (bool);
+        function verifyFrontier(uint256 histCount, bytes32[] calldata frontier) external view returns (bool);
         function verifyOperation(IPrivacyPool.Operation calldata op) public view;
         function checkpoints(uint256 level) external view returns (uint64);
     }

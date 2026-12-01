@@ -54,7 +54,8 @@ pub async fn connect(
         .connect_http(rpc_url.parse().context("invalid RPC URL")?)
         .erased();
 
-    let artifacts = config::load_circuit::<JoinSplitCircuit>("join_split")?;
+    // The hashed-leaf circuit has different matrices and keys from the original join-split.
+    let artifacts = config::load_circuit::<JoinSplitCircuit>("join_split_v2")?;
 
     let mut session = Session {
         provider,
@@ -204,8 +205,7 @@ async fn sync(session: &mut Session) -> anyhow::Result<()> {
     session.mmr.append_events(&next.events)?;
     session.snapshot.extend(next)?;
 
-    // The contract pre-fills its frontier history to avoid cold writes, so an
-    // empty frontier never verifies. An empty MMR can't back any proofs anyway.
+    // The first append records the first frontier in the contract's history.
     if session.mmr.is_empty() {
         return Ok(());
     }

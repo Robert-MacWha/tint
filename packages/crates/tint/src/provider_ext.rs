@@ -14,8 +14,7 @@ pub trait TintProviderExt: Provider {
     /// Returns whether `nullifier` has been spent (`NullifierRegistry.isSpent`).
     async fn tint_is_spent(&self, tint: Address, nullifier: Fr) -> Result<bool, BoxError>;
 
-    /// Returns whether `mmr`'s frontier and state match a frontier the
-    /// on-chain skew-MMR held recently (`SkewMmrWithHistory.verifyFrontier`).
+    /// Checks `mmr`'s roots against the on-chain history slot selected by its count.
     async fn tint_verify_mmr(&self, tint: Address, mmr: &SkewMmr) -> Result<bool, BoxError>;
 }
 
@@ -29,11 +28,8 @@ impl<P: Provider> TintProviderExt for P {
     }
 
     async fn tint_verify_mmr(&self, tint: Address, mmr: &SkewMmr) -> Result<bool, BoxError> {
-        let state = mmr.state();
         let call = Tint::verifyFrontierCall {
-            histRanks: U256::from_le_bytes(*state.packed_ranks()),
-            histDepth: U256::from(state.depth()),
-            histCount: U256::from(state.count()),
+            histCount: U256::from(mmr.len()),
             frontier: mmr.roots().into_iter().flatten().map(fr_to_b256).collect(),
         };
         call_view(self, tint, call).await

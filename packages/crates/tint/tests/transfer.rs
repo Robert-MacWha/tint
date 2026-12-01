@@ -1,13 +1,9 @@
-use alloy_primitives::U256;
+use alloy_primitives::{Address, U256};
 use ark_std::rand::rngs::StdRng;
 use rand_core::SeedableRng;
 use tint::{
-    account::Account,
-    circuit::join_split::JoinSplitCircuit,
-    operation::OperationBuilder,
-    policy::Policy,
-    skew_mmr::{SkewMmr, SkewMmrExt},
-    syncer::{Syncer, rpc::RpcSyncer},
+    account::Account, circuit::join_split::JoinSplitCircuit, operation::OperationBuilder,
+    policy::Policy, provider_ext::TintProviderExt,
 };
 use tint_groth16::artifacts::Artifacts;
 use tracing::info;
@@ -21,7 +17,7 @@ mod common;
 
 #[tokio::test]
 #[ignore = "run with `cargo test --release -- --ignored`"]
-async fn transfer() -> Result<(), Box<dyn std::error::Error>> {
+async fn transfer() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     init_tracing();
 
     let mut rng = StdRng::seed_from_u64(1);
@@ -44,10 +40,7 @@ async fn transfer() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
 
     info!("Syncing");
-    let syncer = RpcSyncer::new(provider.clone());
-    let snapshot = syncer.sync(tint, ..).await?;
-    let mut mmr = SkewMmr::new();
-    mmr.append_events(&snapshot.events)?;
+    let (snapshot, mmr) = instance.sync().await?;
 
     // Transfer to another account
     info!("Transferring to another account");
@@ -63,7 +56,9 @@ async fn transfer() -> Result<(), Box<dyn std::error::Error>> {
     info!("Transferred for {} gas", transfer_receipt.gas_used);
 
     info!("Syncing");
-    let snapshot = syncer.sync(tint, ..).await?;
+    let (snapshot, transferred_mmr) = instance.sync().await?;
+    assert!(provider.tint_verify_mmr(tint, &mmr).await?);
+    assert!(provider.tint_verify_mmr(tint, &transferred_mmr).await?);
 
     // Verify balances
     info!("Verifying balances");
@@ -72,6 +67,28 @@ async fn transfer() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(
         instance.token.balanceOf(tint).call().await?,
         U256::from(amount)
+    );
+
+    // The recipient's output is the third append, which merges the two leaf roots.
+    let recipient = Address::repeat_byte(3);
+    let received = snapshot.unspent(&account_2);
+    let unshield = OperationBuilder::new()
+        .spend(received[0].clone())
+        .withdraw(recipient, asset, amount - 100)
+        .build(&mut rng)?
+        .prove_with_mmr(&transferred_mmr, &artifacts, &mut rng)?;
+    send(&provider, unshield.transaction(tint)).await?;
+
+    let (snapshot, _) = instance.sync().await?;
+    assert_unspent(&snapshot, &account_1, &[(asset, 100)]);
+    assert_unspent(&snapshot, &account_2, &[]);
+    assert_eq!(
+        instance.token.balanceOf(tint).call().await?,
+        U256::from(100)
+    );
+    assert_eq!(
+        instance.token.balanceOf(recipient).call().await?,
+        U256::from(amount - 100)
     );
 
     Ok(())

@@ -22,7 +22,8 @@ use crate::{
     abis::tint::{IPrivacyPool, Tint},
     account::pub_account::PubAccount,
     circuit::join_split::{
-        FRONTIER_OFFSET, JoinSplit, JoinSplitCircuit, N_INPUTS, N_OUTPUTS, N_WITHDRAWALS,
+        FRONTIER_OFFSET, JoinSplit, JoinSplitCircuit, MMR_MAX_DEPTH, N_INPUTS, N_OUTPUTS,
+        N_WITHDRAWALS,
     },
     fr::{fr_to_b256, fr_to_u256},
     note::{
@@ -101,7 +102,7 @@ pub enum OperationError {
     ProofCount { expected: usize, got: usize },
     #[error("inclusion proof {0} does not prove its input's commitment")]
     ProofMismatch(usize),
-    #[error("inclusion proof {0} is against a different frontier than proof 0")]
+    #[error("inclusion proof {0} uses a different frontier than the operation")]
     FrontierMismatch(usize),
     #[error("generated proof is invalid")]
     InvalidProof,
@@ -407,24 +408,7 @@ impl OperationWitness<N_INPUTS, N_OUTPUTS, N_WITHDRAWALS> {
         artifacts: &Artifacts<Bn254>,
         rng: &mut R,
     ) -> Result<ProvenOperation, OperationError> {
-        let proofs = self.inclusion_proofs(mmr)?;
-        self.prove(proofs, artifacts, rng)
-    }
-
-    /// Assembles the operation against `mmr`'s current frontier, with a placeholder proof.
-    fn simulate_with_mmr(self, mmr: &SkewMmr) -> Result<ProvenOperation, OperationError> {
-        let proofs = self.inclusion_proofs(mmr)?;
-        self.assemble(proofs, |_| Ok(placeholder()))
-    }
-
-    /// Proves the operation using the given inclusion proofs.
-    fn prove<R: RngCore + CryptoRng>(
-        self,
-        proofs: Vec<SkewMmrProof>,
-        artifacts: &Artifacts<Bn254>,
-        rng: &mut R,
-    ) -> Result<ProvenOperation, OperationError> {
-        self.assemble(proofs, |circuit| {
+        self.assemble(mmr, |circuit| {
             info!("Proving operation...");
             let (public_inputs, proof) =
                 prove_with_matrices(&artifacts.matrices, &artifacts.pk, circuit, rng)?;
@@ -435,6 +419,11 @@ impl OperationWitness<N_INPUTS, N_OUTPUTS, N_WITHDRAWALS> {
             }
             Ok(proof)
         })
+    }
+
+    /// Assembles the operation against `mmr`'s current frontier, with a placeholder proof.
+    fn simulate_with_mmr(self, mmr: &SkewMmr) -> Result<ProvenOperation, OperationError> {
+        self.assemble(mmr, |_| Ok(placeholder()))
     }
 
     /// Inclusion proofs for the live inputs against `mmr`'s current frontier.
@@ -448,19 +437,19 @@ impl OperationWitness<N_INPUTS, N_OUTPUTS, N_WITHDRAWALS> {
             .collect()
     }
 
-    /// Witnesses the operation against `proofs` and attaches the Groth16
+    /// Witnesses the operation against `mmr` and attaches the Groth16
     /// proof `prove` returns for the compressed circuit.
     fn assemble(
         self,
-        proofs: Vec<SkewMmrProof>,
+        mmr: &SkewMmr,
         prove: impl FnOnce(&JoinSplitCircuit) -> Result<Proof<Bn254>, OperationError>,
     ) -> Result<ProvenOperation, OperationError> {
-        check_proofs(self.live_inputs(), &proofs)?;
+        let proofs = self.inclusion_proofs(mmr)?;
+        let frontier = mmr.roots();
+        check_proofs(self.live_inputs(), &proofs, &frontier)?;
 
-        let hist_state = proofs[0].state;
-        let frontier = proofs[0].roots;
-        // The frontier is the tail of `stmt`; only its live roots are sent.
-        let live = FRONTIER_OFFSET + hist_state.depth();
+        // Only live frontier roots are sent in calldata.
+        let live = FRONTIER_OFFSET + mmr.depth();
 
         // Padding slots take a default proof, which the circuit skips.
         let mut live_proofs = proofs.into_iter();
@@ -473,7 +462,7 @@ impl OperationWitness<N_INPUTS, N_OUTPUTS, N_WITHDRAWALS> {
 
         let context = self.context();
         let join_split = JoinSplit::new(
-            hist_state,
+            mmr.len(),
             frontier,
             bound_params_hash(&context),
             inclusion_proofs,
@@ -560,10 +549,11 @@ impl ProvenOperation {
     }
 }
 
-/// Checks that `proofs` prove each of `inputs` against a shared frontier.
+/// Checks that `proofs` prove each of `inputs` against the operation's frontier.
 fn check_proofs<'a>(
     inputs: impl Iterator<Item = &'a SpendableNote>,
     proofs: &[SkewMmrProof],
+    frontier: &[Option<Fr>; MMR_MAX_DEPTH],
 ) -> Result<(), OperationError> {
     let inputs: Vec<_> = inputs.collect();
     if inputs.is_empty() {
@@ -580,7 +570,7 @@ fn check_proofs<'a>(
         if proof.element != input.note.commitment() || !proof.verify() {
             return Err(OperationError::ProofMismatch(i));
         }
-        if proof.state != proofs[0].state || proof.roots != proofs[0].roots {
+        if &proof.roots != frontier {
             return Err(OperationError::FrontierMismatch(i));
         }
     }

@@ -12,9 +12,7 @@ library OperationLib {
     function bind(Tint tint) internal view returns (IPrivacyPool.Operation memory op) {
         bytes32[] memory frontier = tint.frontier();
         op.pub = new bytes32[](FRONTIER_OFFSET + frontier.length);
-        op.pub[2] = bytes32(tint.packedRanks());
-        op.pub[3] = bytes32(tint.depth());
-        op.pub[4] = bytes32(tint.count());
+        op.pub[2] = bytes32(tint.count());
         for (uint256 i = 0; i < frontier.length; ++i) {
             op.pub[FRONTIER_OFFSET + i] = frontier[i];
         }

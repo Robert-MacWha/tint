@@ -128,8 +128,8 @@ contract Tint is IPrivacyPool, NullifierRegistry, BlockCheckpoints, SkewMmrWithH
         if (caller != address(0) && caller != msg.sender) revert InvalidCaller();
 
         // Verify the frontier the proof was built against is one this pool committed to.
-        (uint256 histRanks, uint256 histDepth, uint256 histCount, bytes32[] calldata histFrontier) = op.frontierState();
-        if (!verifyFrontier(histRanks, histDepth, histCount, histFrontier)) revert InvalidFrontier();
+        (uint256 histCount, bytes32[] calldata histFrontier) = op.frontierState();
+        if (!verifyFrontier(histCount, histFrontier)) revert InvalidFrontier();
 
         // Verify nullifier unspentness. Uniqueness is enforced in-circuit.
         for (uint256 i; i < N_INPUTS; ++i) {

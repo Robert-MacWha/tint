@@ -1,12 +1,15 @@
 use alloy_primitives::U256;
+use ark_bn254::Fr;
 use ark_std::rand::rngs::StdRng;
 use rand_core::SeedableRng;
 use tint::{
     account::Account,
     deposit::Deposit,
+    fr::fr_to_b256,
     policy::Policy,
     syncer::{Syncer, rpc::RpcSyncer},
 };
+use tint_poseidon2::poseidon2_compress;
 use tracing::info;
 
 use crate::common::{
@@ -52,6 +55,12 @@ async fn shield() -> Result<(), Box<dyn std::error::Error>> {
     let notes = snapshot.unspent(&account);
     assert_eq!(notes.len(), 1);
     assert_eq!(notes[0].note, deposit.note());
+
+    let leaf = poseidon2_compress(&[notes[0].commitment(), Fr::default(), Fr::default()]);
+    assert_eq!(
+        instance.tint.frontier().call().await?,
+        vec![fr_to_b256(leaf)]
+    );
 
     Ok(())
 }

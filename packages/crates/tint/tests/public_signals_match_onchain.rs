@@ -8,6 +8,7 @@ use ark_bn254::Fr;
 use ark_std::rand::{SeedableRng, rngs::StdRng};
 use tint::{
     account::Account,
+    circuit::join_split::FRONTIER_OFFSET,
     fr::u256_to_fr,
     note::{asset::AssetId, owned::OwnedNote},
     operation::OperationBuilder,
@@ -42,6 +43,7 @@ async fn public_signals_match_onchain() -> Result<(), Box<dyn std::error::Error>
     let note = OwnedNote::new(note, &account)?;
     let mut mmr = SkewMmr::new();
     mmr.append(note.commitment());
+    mmr.append(Fr::from(42));
 
     //? The public signals don't depend on the proof, so simulating computes
     //? them without proving.
@@ -51,6 +53,17 @@ async fn public_signals_match_onchain() -> Result<(), Box<dyn std::error::Error>
         .withdraw(Address::repeat_byte(2), asset, 100)
         .build(&mut rng)?
         .simulate_with_mmr(&mmr)?;
+
+    let signals = simulated.public_signals();
+    assert_eq!(
+        simulated.operation().r#pub.len(),
+        FRONTIER_OFFSET + mmr.depth()
+    );
+    assert_eq!(signals[2], Fr::from(2));
+    assert_eq!(
+        signals[FRONTIER_OFFSET..],
+        mmr.roots().map(Option::unwrap_or_default)
+    );
 
     //? The harness's `sol!` binding has its own `Operation` type, so convert
     //? tint's through its ABI encoding.

@@ -7,12 +7,6 @@ git = "https://github.com/eth-infinitism/account-abstraction.git"
 rev = "4cbc06072cdc19fd60f285c5997f4f7f57a588de"
 
 [[dependencies]]
-name = "efficient-inclusion-proofs"
-version = "6f2b03c"
-git = "https://github.com/Robert-MacWha/efficient-inclusion-proofs.git"
-rev = "6f2b03c77c699682e9dd5411a1377987ba8eebca"
-
-[[dependencies]]
 name = "forge-std"
 version = "1.16.2"
 git = "https://github.com/foundry-rs/forge-std.git"
@@ -35,3 +29,9 @@ name = "poseidon2-solidity"
 version = "0.1.0"
 git = "https://github.com/TaceoLabs/poseidon2-solidity.git"
 rev = "00acb649ef8fb7bf58a6ce33af6815024299b7be"
+
+[[dependencies]]
+name = "skew-mmr"
+version = "828dacc"
+git = "https://github.com/Robert-MacWha/skew-mmr.git"
+rev = "828dacc363dd1d9126c7b0f0c70217fc7ecaff9a"

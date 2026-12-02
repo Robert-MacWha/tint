@@ -25,6 +25,7 @@ use tracing::{info, warn};
 use crate::{
     account::Authorizer,
     config::{self, StoredAccount},
+    deployment::{self, Deployment},
     paymaster::{Sponsor, SponsorArgs},
 };
 
@@ -36,8 +37,11 @@ pub struct ChainArgs {
     /// Key of the EOA that sends transactions and pays their gas
     #[arg(long, env = "PRIVATE_KEY")]
     private_key: Option<B256>,
-    #[arg(long, env = "TINT_ADDRESS")]
-    tint_address: Address,
+    /// Override `TINT_ADDRESS`
+    #[arg(long)]
+    tint_address: Option<Address>,
+    #[arg(from_global)]
+    deployment: Option<Deployment>,
 }
 
 /// A provider plus a synced view of a Tint deployment's note set.
@@ -48,11 +52,14 @@ pub struct Chain {
     pub snapshot: Snapshot,
     pub mmr: SkewMmr,
     from: Option<Address>,
+    deployment: Option<Deployment>,
 }
 
 impl Chain {
     /// Connects to `args`'s chain and syncs, resuming from the saved snapshot.
     pub async fn connect(args: &ChainArgs) -> anyhow::Result<Self> {
+        let tint =
+            deployment::address("TINT_ADDRESS", args.tint_address, args.deployment.as_ref())?;
         let url = args.rpc_url.parse().context("invalid RPC URL")?;
         let signer = args
             .private_key
@@ -67,16 +74,20 @@ impl Chain {
             None => ProviderBuilder::new().connect_http(url).erased(),
         };
         let chain_id = provider.get_chain_id().await?;
+        if let Some(deployment) = &args.deployment {
+            deployment.check_chain(chain_id)?;
+        }
 
-        let saved = config::load_snapshot(chain_id, args.tint_address)?;
+        let saved = config::load_snapshot(chain_id, tint)?;
         let resumed = saved.is_some();
         let mut chain = Self {
             provider,
-            tint: args.tint_address,
+            tint,
             id: chain_id,
-            snapshot: saved.unwrap_or_else(|| empty_snapshot(args.tint_address)),
+            snapshot: saved.unwrap_or_else(|| empty_snapshot(tint)),
             mmr: SkewMmr::new(),
             from,
+            deployment: args.deployment.clone(),
         };
         chain.mmr.append_events(&chain.snapshot.events)?;
 
@@ -93,6 +104,10 @@ impl Chain {
         chain.mmr = SkewMmr::new();
         chain.sync().await?;
         Ok(chain)
+    }
+
+    pub fn address(&self, name: &str, flag: Option<Address>) -> anyhow::Result<Address> {
+        deployment::address(name, flag, self.deployment.as_ref())
     }
 
     /// Fetches events since the last sync, checks the MMR against the chain,
@@ -332,8 +347,13 @@ pub fn eth_address(private_key: B256) -> anyhow::Result<Address> {
 
 /// Overwrites `address`'s native balance via Tenderly's `tenderly_setBalance`
 /// admin cheatcode. Only works against a Tenderly virtual testnet.
-pub async fn set_balance(rpc_url: &str, address: Address, amount: U256) -> anyhow::Result<()> {
-    let provider = connect_admin(rpc_url)?;
+pub async fn set_balance(
+    rpc_url: &str,
+    address: Address,
+    amount: U256,
+    deployment: Option<&Deployment>,
+) -> anyhow::Result<()> {
+    let provider = connect_admin(rpc_url, deployment).await?;
     let tx_hash = provider.tenderly_set_balance(address, amount).await?;
     info!("tx {tx_hash} confirmed");
     Ok(())
@@ -347,8 +367,9 @@ pub async fn set_erc20_balance(
     token: Address,
     address: Address,
     amount: U256,
+    deployment: Option<&Deployment>,
 ) -> anyhow::Result<()> {
-    let provider = connect_admin(rpc_url)?;
+    let provider = connect_admin(rpc_url, deployment).await?;
     let tx_hash = provider
         .tenderly_set_erc20_balance(token, address, amount)
         .await?;
@@ -362,12 +383,19 @@ fn empty_snapshot(tint: Address) -> Snapshot {
 
 /// Builds a bare (unsigned) provider connection for admin RPC calls that
 /// don't require a wallet, such as Tenderly's balance-override cheatcodes.
-fn connect_admin(rpc_url: &str) -> anyhow::Result<DynProvider> {
+async fn connect_admin(
+    rpc_url: &str,
+    deployment: Option<&Deployment>,
+) -> anyhow::Result<DynProvider> {
     rustls::crypto::ring::default_provider()
         .install_default()
         .map_err(|_| anyhow::anyhow!("failed to install rustls crypto provider"))?;
 
-    Ok(ProviderBuilder::new()
+    let provider = ProviderBuilder::new()
         .connect_http(rpc_url.parse().context("invalid RPC URL")?)
-        .erased())
+        .erased();
+    if let Some(deployment) = deployment {
+        deployment.check_chain(provider.get_chain_id().await?)?;
+    }
+    Ok(provider)
 }

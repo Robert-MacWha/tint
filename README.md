@@ -14,13 +14,15 @@ Tint is an EVM-focused, UTXO-based proof-of-concept privacy protocol similar to 
 - [just](https://just.systems/man/en/)
 - [rust](https://rust-lang.org/)
 - [foundry](https://www.getfoundry.sh/)
+- [jq](https://jqlang.org/) for the deployment recipes
 
 ### Usage
 
 1. Install the requirements above.
 2. Run `just build` to build the circuit artifacts, contracts, and CLI.
-3. Ask Robert to share the `RPC_URL` for the Tenderly virtual testnet, or add your key to `.sops.yaml`.
-4. Run `just run help` to see the available commands.
+3. For the Tenderly virtual testnet, ask Robert for the RPC URL and deployment file, or get RPC access through `.sops.yaml`. For a local testnet, start Anvil and run `just deploy-local`.
+4. Set `TINT_DEPLOYMENT` to the absolute path of the deployment file.
+5. Run `just run help` to see the available commands.
 
 The first build is slow, since it generates the arkworks circuit artifacts and compiles the contracts and Rust workspace. Later runs are much faster.
 
@@ -126,7 +128,8 @@ export RPC_URL=...
 # Generate a random private key
 export PRIVATE_KEY=0x...
 
-export TOKEN=0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2
+export TINT_DEPLOYMENT=/path/to/deployment.json
+export TOKEN=$(jq -r .TOKEN "$TINT_DEPLOYMENT")
 ```
 
 **Shield**

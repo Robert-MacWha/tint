@@ -2,7 +2,7 @@
 
 Command-line wallet for Tint: accounts, spending policies, shielded transfers, dapp relays, intents and sponsored gas.
 
-Accounts, posted intents and a snapshot of the note set live in `.tint-cli/` under the working directory. Repeat syncs only fetch new blocks. Commands read their contract addresses from the env var names in the root `justfile` (see `just env`).
+Accounts, posted intents and a snapshot of the note set live in `.tint-cli/` under the working directory. Repeat syncs only fetch new blocks.
 
 > [!IMPORTANT]
 > Account files hold seeds and policy secrets in plain text. This is a testnet tool.
@@ -15,14 +15,19 @@ cargo run --release --bin tint-cli  # from packages/crates
 cargo build --release --features ledger  # adds Ledger signing for hardware-wallet accounts
 ```
 
-**Environment Variables**
+**Connecting to a deployment**
+
+`just deploy-local` and `just deploy` write `deployments/<chain-id>.json` under the repo root. Give this file to anyone using that deployment. It contains the chain ID, Tint, the adapter, the paymaster, its fee token and the spending policies. Each wallet supplies its own RPC URL and signing key.
 
 ```bash
+export TINT_DEPLOYMENT="$PWD/deployments/31337.json"  # or a copy from the deployer
+export TOKEN=$(jq -r .TOKEN "$TINT_DEPLOYMENT")
 export RPC_URL=http://127.0.0.1:8545
 export PRIVATE_KEY=0x...   # EOA that sends transactions, not needed with --sponsor
-export TOKEN=0x...         # an ERC20, e.g. the paymaster's WETH
-# TINT_ADDRESS, *_POLICY_ADDRESS, ADAPTER_ADDRESS, PAYMASTER_ADDRESS as printed by `just deploy-local`
+tint-cli sync
 ```
+
+Use `--deployment FILE` to select a file for one command. The wallet checks the RPC chain ID before syncing or sending transactions. An explicit address flag overrides the file. Without a file, the wallet reads the address variables in the root `justfile` (`TINT_ADDRESS`, `ADAPTER_ADDRESS`, `PAYMASTER_ADDRESS` and `*_POLICY_ADDRESS`).
 
 **Accounts**
 

@@ -47,7 +47,8 @@ contract DeployTestnet is Script {
 
         vm.stopBroadcast();
 
-        // Logged as root `justfile` variables, ready to paste.
+        // Keep the console output usable as root `justfile` variables.
+        _log("TOKEN", address(weth));
         _log("TINT_ADDRESS", address(tint));
         _log("ADAPTER_ADDRESS", address(adapter));
         _log("PAYMASTER_ADDRESS", address(paymaster));
@@ -56,9 +57,15 @@ contract DeployTestnet is Script {
         _log("HARDWARE_WALLET_POLICY_ADDRESS", address(hardwareWallet));
         _log("TIMELOCK_POLICY_ADDRESS", address(timelock));
         _log("INTENT_POLICY_ADDRESS", address(intent));
+
+        string memory path = vm.envOr("TINT_DEPLOYMENT_OUT", string(""));
+        if (bytes(path).length != 0) {
+            vm.writeJson(vm.serializeUint("deployment", "CHAIN_ID", block.chainid), path);
+        }
     }
 
-    function _log(string memory name, address addr) internal pure {
+    function _log(string memory name, address addr) internal {
+        vm.serializeAddress("deployment", name, addr);
         console.log(string.concat(name, ' := "', vm.toString(addr), '"'));
     }
 }

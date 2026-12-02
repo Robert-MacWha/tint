@@ -2,6 +2,7 @@
 src = "src"
 out = "out"
 libs = ["dependencies"]
+fs_permissions = [{ access = "write", path = "../../deployments" }]
 optimizer = true
 optimizer_runs = 5000
 via_ir = true

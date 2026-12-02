@@ -2020,6 +2020,7 @@ name = "cli"
 version = "0.1.0"
 dependencies = [
  "alloy",
+ "alloy-node-bindings",
  "alloy-provider",
  "alloy-signer-ledger",
  "alloy-signer-local",
@@ -2037,6 +2038,7 @@ dependencies = [
  "serde",
  "serde_json",
  "signature 3.0.0",
+ "tempfile",
  "tint",
  "tint-adapter",
  "tint-groth16",

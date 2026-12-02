@@ -3,6 +3,7 @@ mod adapter;
 mod address;
 mod chain;
 mod config;
+mod deployment;
 mod intent;
 mod paymaster;
 
@@ -17,6 +18,7 @@ use crate::{
     account::PolicyArgs,
     chain::{Chain, ChainArgs},
     config::{SpendPolicy, StoredAccount},
+    deployment::Deployment,
     intent::IntentArgs,
     paymaster::SponsorArgs,
 };
@@ -29,6 +31,15 @@ const AAVE_POOL: Address = address!("0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2"
 #[derive(Parser)]
 #[command(name = "tint-cli", about = "Command-line wallet for Tint")]
 struct Cli {
+    /// Chain ID and contract addresses from `just deploy` or `just deploy-local`
+    #[arg(
+        long,
+        global = true,
+        env = "TINT_DEPLOYMENT",
+        value_name = "FILE",
+        value_parser = Deployment::read
+    )]
+    deployment: Option<Deployment>,
     #[command(subcommand)]
     command: Command,
 }
@@ -256,8 +267,9 @@ enum IntentCommand {
 
 #[derive(clap::Args)]
 struct AdapterArgs {
-    #[arg(long, env = "ADAPTER_ADDRESS")]
-    adapter_address: Address,
+    /// Override `ADAPTER_ADDRESS`
+    #[arg(long)]
+    adapter_address: Option<Address>,
 }
 
 #[tokio::main]
@@ -269,7 +281,8 @@ async fn main() -> anyhow::Result<()> {
         .add_directive("r1cs=off".parse()?);
     tracing_subscriber::fmt().with_env_filter(filter).init();
 
-    match Cli::parse().command {
+    let cli = Cli::parse();
+    match cli.command {
         Command::Account(command) => run_account(command).await,
         Command::Address { account } => {
             let pub_account = config::load_account(&account)?.account().pub_account();
@@ -340,7 +353,7 @@ async fn main() -> anyhow::Result<()> {
         } => {
             let from = config::load_account(&from)?;
             let mut chain = Chain::connect(&chain).await?;
-            let adapter = adapter.adapter_address;
+            let adapter = chain.address("ADAPTER_ADDRESS", adapter.adapter_address)?;
             adapter::relay(&mut chain, &from, adapter, inputs, calls, &shields).await
         }
         Command::Swap {
@@ -356,7 +369,7 @@ async fn main() -> anyhow::Result<()> {
         } => {
             let from = config::load_account(&from)?;
             let mut chain = Chain::connect(&chain).await?;
-            let adapter = adapter.adapter_address;
+            let adapter = chain.address("ADAPTER_ADDRESS", adapter.adapter_address)?;
             let tokens = (token_in, token_out);
             let calls = adapter::swap_calls(adapter, router, tokens, amount, pool_fee, min_out);
             let inputs = vec![(token_in, amount)];
@@ -373,7 +386,7 @@ async fn main() -> anyhow::Result<()> {
         } => {
             let from = config::load_account(&from)?;
             let mut chain = Chain::connect(&chain).await?;
-            let adapter = adapter.adapter_address;
+            let adapter = chain.address("ADAPTER_ADDRESS", adapter.adapter_address)?;
             let calls = adapter::aave_supply_calls(adapter, pool, token, amount);
             let inputs = vec![(token, amount)];
             adapter::relay(&mut chain, &from, adapter, inputs, calls, &[a_token]).await
@@ -393,7 +406,13 @@ async fn main() -> anyhow::Result<()> {
                 Some(address) => address,
                 None => chain::eth_address(private_key)?,
             };
-            chain::set_balance(&rpc_url, address, U256::from(amount)).await
+            chain::set_balance(
+                &rpc_url,
+                address,
+                U256::from(amount),
+                cli.deployment.as_ref(),
+            )
+            .await
         }
         Command::SetErc20Balance {
             token,
@@ -406,7 +425,14 @@ async fn main() -> anyhow::Result<()> {
                 Some(address) => address,
                 None => chain::eth_address(private_key)?,
             };
-            chain::set_erc20_balance(&rpc_url, token, address, U256::from(amount)).await
+            chain::set_erc20_balance(
+                &rpc_url,
+                token,
+                address,
+                U256::from(amount),
+                cli.deployment.as_ref(),
+            )
+            .await
         }
     }
 }

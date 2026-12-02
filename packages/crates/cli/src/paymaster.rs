@@ -32,7 +32,8 @@ pub struct SponsorArgs {
     /// Pay gas from shielded WETH through the `TintPaymaster` and an ERC-4337 bundler
     #[arg(long)]
     sponsor: bool,
-    #[arg(long, env = "PAYMASTER_ADDRESS")]
+    /// Override `PAYMASTER_ADDRESS`
+    #[arg(long)]
     paymaster_address: Option<Address>,
     #[arg(long, env = "BUNDLER_URL")]
     bundler_url: Option<Url>,
@@ -54,9 +55,7 @@ impl Sponsor {
         if !args.sponsor {
             return Ok(None);
         }
-        let address = args
-            .paymaster_address
-            .context("--sponsor needs PAYMASTER_ADDRESS")?;
+        let address = chain.address("PAYMASTER_ADDRESS", args.paymaster_address)?;
         let url = args
             .bundler_url
             .clone()

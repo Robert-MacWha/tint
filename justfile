@@ -74,22 +74,37 @@ deploy-local:
     canonical 0xe6Cae83BdE06E4c305530e199D7217f42808555B simple_7702_account_v08
     WETH_ADDRESS=$(forge create --broadcast --rpc-url "$RPC_URL" --private-key "$PRIVATE_KEY" src/mocks/MockToken.sol:MockToken | sed -n 's/^Deployed to: //p')
     export WETH_ADDRESS
-    OUT=$(forge script script/DeployTestnet.s.sol --rpc-url "$RPC_URL" --private-key "$PRIVATE_KEY" --broadcast)
-    echo "$OUT"
-    PAYMASTER=$(sed -n 's/.*PAYMASTER_ADDRESS := "\(0x[0-9a-fA-F]*\)".*/\1/p' <<< "$OUT")
-    cast send --rpc-url "$RPC_URL" --private-key "$PRIVATE_KEY" --value 1ether "$PAYMASTER" "deposit()" > /dev/null
-    cast send --rpc-url "$RPC_URL" --private-key "$PRIVATE_KEY" --value 1ether "$PAYMASTER" "addStake(uint32)" 3600 > /dev/null
-    echo "Funded and staked paymaster $PAYMASTER with 1 ETH each"
+    cd ../..
+    just _deploy-testnet local
 
 # Deploys all testnet contracts with RPC_URL / PRIVATE_KEY from `just env`. Needs WETH_ADDRESS; ENTRY_POINT_ADDRESS defaults to v0.8.
 deploy:
     #!/usr/bin/env bash
     set -euo pipefail
+    settings=$(just env)
     set -a
-    eval "$(just env)"
+    eval "$settings"
     set +a
-    cd packages/contracts
-    forge script script/DeployTestnet.s.sol --rpc-url "$RPC_URL" --private-key "$PRIVATE_KEY" --broadcast
+    just _deploy-testnet testnet
+
+[private]
+_deploy-testnet network:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p deployments
+    file=$(mktemp "$PWD/deployments/.deploy-XXXXXX")
+    trap 'rm -f "$file"' EXIT
+    export TINT_DEPLOYMENT_OUT="$file"
+    (cd packages/contracts && forge script script/DeployTestnet.s.sol --rpc-url "$RPC_URL" --private-key "$PRIVATE_KEY" --broadcast)
+    if [[ "{{network}}" == local ]]; then
+        paymaster=$(jq -er .PAYMASTER_ADDRESS "$file")
+        cast send --rpc-url "$RPC_URL" --private-key "$PRIVATE_KEY" --value 1ether "$paymaster" "deposit()" > /dev/null
+        cast send --rpc-url "$RPC_URL" --private-key "$PRIVATE_KEY" --value 1ether "$paymaster" "addStake(uint32)" 3600 > /dev/null
+        echo "Funded and staked paymaster $paymaster with 1 ETH each"
+    fi
+    chain=$(jq -er .CHAIN_ID "$file")
+    mv "$file" "deployments/$chain.json"
+    echo "Wrote deployments/$chain.json"
 
 run *ARGS:
     set -euo pipefail

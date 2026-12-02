@@ -11,3 +11,6 @@ node_modules/
 cache/
 broadcast/*/31337
 .envrc
+/deployments/.deploy-*
+/deployments/31337.json
+/deployments/9991.json

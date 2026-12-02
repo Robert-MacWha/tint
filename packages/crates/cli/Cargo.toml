@@ -43,5 +43,10 @@ tokio = { workspace = true, features = ["full"] }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true, features = ["env-filter"] }
 
+[dev-dependencies]
+alloy-node-bindings = { workspace = true }
+axum = { workspace = true }
+tempfile = "3"
+
 [lints]
 workspace = true

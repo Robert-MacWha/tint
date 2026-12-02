@@ -13,21 +13,28 @@ use tint_timelock_policy::policy::TimelockPolicy;
 use crate::{
     account::hardware_wallet::HardwareWallet,
     config::{SpendPolicy, StoredAccount},
+    deployment::{self, Deployment},
 };
 
 /// Spending policy options for a new account.
 #[derive(clap::Args)]
 pub struct PolicyArgs {
+    #[arg(from_global)]
+    deployment: Option<Deployment>,
     /// The policy the account's notes are spent under
     #[arg(long, value_enum, default_value = "none")]
     policy: PolicyKind,
-    #[arg(long, env = "PASSWORD_POLICY_ADDRESS")]
+    /// Override `PASSWORD_POLICY_ADDRESS`
+    #[arg(long)]
     password_policy_address: Option<Address>,
-    #[arg(long, env = "MULTISIG_POLICY_ADDRESS")]
+    /// Override `MULTISIG_POLICY_ADDRESS`
+    #[arg(long)]
     multisig_policy_address: Option<Address>,
-    #[arg(long, env = "HARDWARE_WALLET_POLICY_ADDRESS")]
+    /// Override `HARDWARE_WALLET_POLICY_ADDRESS`
+    #[arg(long)]
     hardware_wallet_policy_address: Option<Address>,
-    #[arg(long, env = "TIMELOCK_POLICY_ADDRESS")]
+    /// Override `TIMELOCK_POLICY_ADDRESS`
+    #[arg(long)]
     timelock_policy_address: Option<Address>,
     /// Unix time a timelock account's notes unlock at
     #[arg(long, required_if_eq("policy", "timelock"))]
@@ -121,32 +128,29 @@ pub async fn create(args: &PolicyArgs) -> anyhow::Result<StoredAccount> {
     let mut seed = B256::ZERO;
     rand_core::RngCore::fill_bytes(&mut rand_core::OsRng, seed.as_mut_slice());
 
+    let address = |name, flag| deployment::address(name, flag, args.deployment.as_ref());
     let (policy, spend) = match args.policy {
         PolicyKind::None => (Policy::NONE, SpendPolicy::None),
         PolicyKind::Password => {
-            let address = require(args.password_policy_address, "PASSWORD_POLICY_ADDRESS")?;
+            let address = address("PASSWORD_POLICY_ADDRESS", args.password_policy_address)?;
             (password::create(address)?, SpendPolicy::Password)
         }
         PolicyKind::Multisig => {
-            let address = require(args.multisig_policy_address, "MULTISIG_POLICY_ADDRESS")?;
+            let address = address("MULTISIG_POLICY_ADDRESS", args.multisig_policy_address)?;
             multisig::create(address)?
         }
         PolicyKind::HardwareWallet => {
-            let address = require(
-                args.hardware_wallet_policy_address,
+            let address = address(
                 "HARDWARE_WALLET_POLICY_ADDRESS",
+                args.hardware_wallet_policy_address,
             )?;
             hardware_wallet::create(address, args.ledger_index, args.signer_key).await?
         }
         PolicyKind::Timelock => {
-            let address = require(args.timelock_policy_address, "TIMELOCK_POLICY_ADDRESS")?;
+            let address = address("TIMELOCK_POLICY_ADDRESS", args.timelock_policy_address)?;
             let unlock_time = args.unlock_time.context("--unlock-time is required")?;
             timelock::create(address, unlock_time)?
         }
     };
     Ok(StoredAccount::new(seed, policy, spend))
-}
-
-fn require(address: Option<Address>, env_var: &str) -> anyhow::Result<Address> {
-    address.with_context(|| format!("the policy contract address is required (set {env_var})"))
 }

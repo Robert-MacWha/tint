@@ -46,6 +46,7 @@
       devShells.${system} = {
         default = pkgs.mkShell {
           buildInputs = [
+            pkgs.jq
             pkgs.just
             unstable.foundry
             yices
@@ -73,6 +74,7 @@
 
         ci = pkgs.mkShell {
           buildInputs = [
+            pkgs.jq
             pkgs.just
             unstable.foundry
             alto

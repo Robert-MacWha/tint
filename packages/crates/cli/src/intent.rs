@@ -29,7 +29,8 @@ pub struct IntentArgs {
         default_value = "http://127.0.0.1:8080"
     )]
     relay_url: Url,
-    #[arg(long, env = "INTENT_POLICY_ADDRESS")]
+    /// Override `INTENT_POLICY_ADDRESS`
+    #[arg(long)]
     intent_policy_address: Option<Address>,
 }
 
@@ -38,10 +39,8 @@ impl IntentArgs {
         RelayClient::new(self.relay_url.clone())
     }
 
-    fn policy(&self) -> anyhow::Result<IntentPolicy> {
-        let address = self
-            .intent_policy_address
-            .context("the intent policy address is required (set INTENT_POLICY_ADDRESS)")?;
+    fn policy(&self, chain: &Chain) -> anyhow::Result<IntentPolicy> {
+        let address = chain.address("INTENT_POLICY_ADDRESS", self.intent_policy_address)?;
         let artifacts = config::load_circuit::<IntentPolicyCircuit>("intent")?;
         Ok(IntentPolicy::new(address, artifacts))
     }
@@ -58,7 +57,7 @@ pub async fn post(
 ) -> anyhow::Result<()> {
     let stored = config::load_account(name)?;
     let account = stored.account();
-    let policy = args.policy()?;
+    let policy = args.policy(chain)?;
 
     //? Receive into a fresh account so intents aren't linked to each other or `name`.
     let mut receiver_seed = B256::ZERO;
@@ -210,7 +209,7 @@ pub async fn fill(
 ) -> anyhow::Result<()> {
     let stored = config::load_account(name)?;
     let account = stored.account();
-    let policy = args.policy()?;
+    let policy = args.policy(chain)?;
     let intent = args
         .relay()
         .list(&IntentFilter::default())

@@ -2028,6 +2028,7 @@ dependencies = [
  "ark-bn254",
  "ark-ff 0.6.0",
  "ark-relations",
+ "axum",
  "base64",
  "clap",
  "k256 0.14.0",

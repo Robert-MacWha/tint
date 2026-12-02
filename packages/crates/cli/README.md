@@ -2,7 +2,7 @@
 
 Command-line wallet for Tint: accounts, spending policies, shielded transfers, dapp relays, intents and sponsored gas.
 
-Accounts, posted intents and a snapshot of the note set live in `.tint-cli/` under the working directory. Repeat syncs only fetch new blocks.
+Accounts, posted intents and a snapshot of the note set live in `.tint-cli/` under the working directory. The wallet follows Tint's checkpoints and requests at most 10,000 blocks of logs at a time. Later syncs resume from the saved snapshot.
 
 > [!IMPORTANT]
 > Account files hold seeds and policy secrets in plain text. This is a testnet tool.

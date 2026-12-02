@@ -113,9 +113,7 @@ impl Chain {
     /// Fetches events since the last sync, checks the MMR against the chain,
     /// and saves the snapshot.
     pub async fn sync(&mut self) -> anyhow::Result<()> {
-        // Tint has no known deployment block to start from, so fetch everything
-        // in a single `eth_getLogs` call rather than batching from genesis.
-        let syncer = RpcSyncer::new(self.provider.clone()).with_batch_size(u64::MAX);
+        let syncer = RpcSyncer::new(self.provider.clone());
         let from = self.snapshot.range.end.saturating_sub(1);
         let next = syncer.sync(self.tint, from..).await?;
 

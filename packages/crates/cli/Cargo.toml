@@ -45,6 +45,7 @@ tracing-subscriber = { workspace = true, features = ["env-filter"] }
 
 [dev-dependencies]
 alloy-node-bindings = { workspace = true }
+axum = { workspace = true }
 tempfile = "3"
 
 [lints]

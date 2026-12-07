@@ -24,25 +24,27 @@ Tint is an EVM-focused, UTXO-based proof-of-concept privacy protocol similar to 
 
 The first build is slow, since it generates the arkworks circuit artifacts and compiles the contracts and Rust workspace. Later runs are much faster.
 
+The hashed-leaf accumulator changes the frontier roots and the join-split circuit. Use the freshly generated keys and verifier with a new Tint pool, and sync wallets from that pool's events. Pass its address to each wallet command, for example `just run balance alice --tint-address "$NEW_TINT_ADDRESS"`. The same flag works for `shield`, `transfer`, and `unshield`.
+
 ## Optimized Gas
 
 Tint reduces the two costs that dominate existing privacy pools:
 
-- **Note insertion.** The note set is a custom skew-MMR rather than a fixed-depth Merkle tree or LeanIMT. Appending a note costs a single Poseidon2 hash on-chain instead of a full path recomputation. This means insertions are xheap, and that the tree can be arbitrarily deep. See [efficient-inclusion-proofs](https://github.com/Robert-MacWha/efficient-inclusion-proofs).
+- **Note insertion.** The note set uses a skew-MMR. Each append hashes the note commitment with two child roots, both zero for a leaf. This costs one Poseidon2 hash per append regardless of tree depth. See [skew-mmr](https://github.com/Robert-MacWha/skew-mmr).
 - **Proof verification.** Hybrid compression folds all of the join-split circuit's public signals into a fixed 3 public inputsl summary. This means additional public inputs essentially free. See [ark-hybrid-compression](https://github.com/Robert-MacWha/ark-hybrid-compression).
 
 ### Benchmarks
 
 Measured with `forge test --match-path test/TintBenchmark.t.sol --gas-report` (run in CI by `.github/workflows/gas.yml`).
 
-**Shields:** ~100k (median over 1,000 deposits)
+**Shields:** 94,881 gas (median over 1,000 deposits)
 
 **Transfers / Unshields** (average over 100 operations):
 
-| Circuit (inputs × outputs × withdrawals) | Gas  |
-| ---------------------------------------- | ---- |
-| 1×1×1                                    | ~389k |
-| 5×5×2                                    | ~561k |
+| Circuit (inputs × outputs × withdrawals) | Gas     |
+| ---------------------------------------- | ------- |
+| 1×1×1                                    | 389,443 |
+| 5×5×2                                    | 577,359 |
 
 ## Arbitrary Note Ownership Rules
 

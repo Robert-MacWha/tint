@@ -87,13 +87,9 @@ contract TintSymTest is Test, SymTest {
 
     /// Binds the operation to the pool's live frontier.
     ///
-    /// SAFETY: `verifyFrontier` rejects every other frontier, so leaving these
-    /// symbolic would prune all paths through `operate` rather than explore them.
-    /// Frontier authentication is covered by the skew-mmr package instead.
+    /// A recorded count and its roots let the symbolic operation reach the execution checks.
     function _bindFrontier(IPrivacyPool.Operation calldata op) public view {
-        vm.assume(uint256(op.pub[2]) == tint.packedRanks());
-        vm.assume(uint256(op.pub[3]) == tint.depth());
-        vm.assume(uint256(op.pub[4]) == tint.count());
+        vm.assume(uint256(op.pub[2]) == tint.count());
 
         bytes32[] memory live = tint.frontier();
         vm.assume(op.pub.length == FRONTIER_OFFSET + live.length);
@@ -127,7 +123,7 @@ contract TintSymTest is Test, SymTest {
 
     /// Check that operate appends its outputs, records nullifiers, and maintains invariants.
     ///
-    /// @custom:halmos --array-lengths op.pub=28
+    /// @custom:halmos --array-lengths op.pub=26
     function check_operate(IPrivacyPool.Operation calldata op) public {
         _assumeState();
         _bindFrontier(op);
@@ -156,7 +152,7 @@ contract TintSymTest is Test, SymTest {
     /// @dev Assumes that all ERC20 transfers are infallible. In practice not true,
     /// but implementors could have erc20 whitelists to reduce risk.
     ///
-    /// @custom:halmos --array-lengths op.pub=28
+    /// @custom:halmos --array-lengths op.pub=26
     function check_verifiedOperationAlwaysExecutes(IPrivacyPool.Operation calldata op) public {
         _assumeState();
         _bindFrontier(op);

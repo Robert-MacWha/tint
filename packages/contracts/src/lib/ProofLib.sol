@@ -83,10 +83,10 @@ library ProofLib {
     function frontierState(IPrivacyPool.Operation calldata op)
         internal
         pure
-        returns (uint256 ranks, uint256 depth, uint256 count, bytes32[] calldata frontier)
+        returns (uint256 count, bytes32[] calldata frontier)
     {
         bytes32[] calldata pub = op.pub;
-        return (uint256(pub[2]), uint256(pub[3]), uint256(pub[4]), pub[FRONTIER_OFFSET:]);
+        return (uint256(pub[2]), pub[FRONTIER_OFFSET:]);
     }
 
     function operationHash(IPrivacyPool.Operation calldata op) internal pure returns (bytes32) {

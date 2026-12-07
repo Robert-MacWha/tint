@@ -25,9 +25,6 @@ type SkewMmrProof<const MMR_MAX_DEPTH: usize> =
     skew_mmr::proof::Proof<MMR_MAX_DEPTH, Fr, Poseidon2Hasher>;
 type SkewMmrProofVar<const MMR_MAX_DEPTH: usize> =
     skew_mmr::constraints::ProofVar<MMR_MAX_DEPTH, Fr, Poseidon2Hasher>;
-type SkewMmrState<const MMR_MAX_DEPTH: usize> = skew_mmr::state::State<MMR_MAX_DEPTH>;
-type SkewMmrStateVar<const MMR_MAX_DEPTH: usize> =
-    skew_mmr::constraints::state::StateVar<MMR_MAX_DEPTH, Fr>;
 
 pub const N_INPUTS: usize = 5;
 pub const N_OUTPUTS: usize = 5;
@@ -41,7 +38,7 @@ pub const MMR_MAX_DEPTH: usize = 42;
 /// Number of non-array public signals.
 ///
 /// Mirrors `Constants.sol`'s `N_CONST`.
-const N_CONST: usize = 5;
+const N_CONST: usize = 3;
 
 /// Index of the first frontier root.
 ///
@@ -85,7 +82,7 @@ pub struct JoinSplit<
     const N_WITHDRAWALS: usize,
     const MMR_MAX_DEPTH: usize,
 > {
-    pub hist_state: SkewMmrState<MMR_MAX_DEPTH>,
+    pub hist_count: usize,
     pub frontier: [Option<Fr>; MMR_MAX_DEPTH],
     pub operation: OperationWitness<N_INPUTS, N_OUTPUTS, N_WITHDRAWALS>,
     pub inclusion_proofs: [SkewMmrProof<MMR_MAX_DEPTH>; N_INPUTS],
@@ -98,7 +95,7 @@ pub struct JoinSplitVar<
     const N_WITHDRAWALS: usize,
     const MMR_MAX_DEPTH: usize,
 > {
-    pub hist_state: SkewMmrStateVar<MMR_MAX_DEPTH>,
+    pub hist_count: FrVar,
     pub frontier: [FrVar; MMR_MAX_DEPTH],
     pub operation: OperationVar<N_INPUTS, N_OUTPUTS, N_WITHDRAWALS>,
     pub inclusion_proofs: [SkewMmrProofVar<MMR_MAX_DEPTH>; N_INPUTS],
@@ -112,7 +109,7 @@ pub struct JoinSplitResultVar<
     const N_WITHDRAWALS: usize,
     const MMR_MAX_DEPTH: usize,
 > {
-    pub hist_state: SkewMmrStateVar<MMR_MAX_DEPTH>,
+    pub hist_count: FrVar,
     pub frontier: [FrVar; MMR_MAX_DEPTH],
     pub operation: OperationVar<N_INPUTS, N_OUTPUTS, N_WITHDRAWALS>,
     pub operation_hash: FrVar,
@@ -129,14 +126,14 @@ impl<
 > JoinSplit<N_INPUTS, N_OUTPUTS, N_WITHDRAWALS, MMR_MAX_DEPTH>
 {
     pub fn new(
-        hist_state: SkewMmrState<MMR_MAX_DEPTH>,
+        hist_count: usize,
         frontier: [Option<Fr>; MMR_MAX_DEPTH],
         bound_params_hash: Fr,
         inclusion_proofs: [SkewMmrProof<MMR_MAX_DEPTH>; N_INPUTS],
         operation: OperationWitness<N_INPUTS, N_OUTPUTS, N_WITHDRAWALS>,
     ) -> Self {
         Self {
-            hist_state,
+            hist_count,
             frontier,
             operation,
             inclusion_proofs,
@@ -182,9 +179,7 @@ impl<
         let mut stmt = vec![
             self.bound_params_hash.clone(),
             self.operation_hash.clone(),
-            self.hist_state.packed_ranks().clone(),
-            self.hist_state.depth().clone(),
-            self.hist_state.count().clone(),
+            self.hist_count.clone(),
         ];
 
         let nullifiers = self.nullifiers.iter().cloned();
@@ -236,7 +231,7 @@ impl<
             let used = !commitment_hash.is_zero()?;
 
             proof
-                .verify(commitment_hash, &self.hist_state, &self.frontier)?
+                .verify(commitment_hash, &self.frontier)?
                 .conditional_enforce_equal(&Boolean::TRUE, &used)?;
         }
 
@@ -245,7 +240,7 @@ impl<
             .hash_from(&input_commitment_hashes, &output_commitment_hashes)?;
 
         Ok(JoinSplitResultVar {
-            hist_state: self.hist_state.clone(),
+            hist_count: self.hist_count.clone(),
             frontier: self.frontier.clone(),
             operation: self.operation.clone(),
             operation_hash,
@@ -273,7 +268,7 @@ impl<
         let value = f()?;
         let value = value.borrow();
 
-        let hist_state = variable(cs.clone(), &value.hist_state, mode)?;
+        let hist_count = variable(cs.clone(), &Fr::from(value.hist_count as u64), mode)?;
         let frontier =
             try_from_fn(|i| variable(cs.clone(), &value.frontier[i].unwrap_or_default(), mode))?;
         let bound_params_hash = variable(cs.clone(), &value.bound_params_hash, mode)?;
@@ -282,7 +277,7 @@ impl<
         let operation = variable(cs.clone(), &value.operation, mode)?;
 
         Ok(Self {
-            hist_state,
+            hist_count,
             frontier,
             operation,
             inclusion_proofs,
@@ -300,7 +295,7 @@ impl<
 {
     fn default() -> Self {
         Self {
-            hist_state: SkewMmrState::default(),
+            hist_count: 0,
             frontier: from_fn(|_| None),
             bound_params_hash: Fp::default(),
             inclusion_proofs: from_fn(|_| SkewMmrProof::default()),
@@ -349,7 +344,7 @@ mod tests {
         };
 
         let join_split = JoinSplit::new(
-            proof.state,
+            mmr.len(),
             proof.roots,
             Fr::from(3u64),
             [proof, SkewMmrProof::default()],
@@ -375,7 +370,6 @@ mod tests {
 
         let mut mmr = skew_mmr::SkewMmr::<D, Fr, Poseidon2Hasher>::new();
         mmr.append(Fr::from(1u64));
-        let state = mmr.prove(0);
 
         let mut operation = OperationWitness::<I, O, W>::default();
         operation.inputs[0] = input.spendable(Bytes::new());
@@ -386,8 +380,8 @@ mod tests {
         };
 
         let join_split = JoinSplit::new(
-            state.state,
-            state.roots,
+            mmr.len(),
+            mmr.roots(),
             Fr::from(3u64),
             [SkewMmrProof::default(), SkewMmrProof::default()],
             operation,

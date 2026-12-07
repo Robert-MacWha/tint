@@ -7,8 +7,8 @@ uint128 constant MMR_MAX_DEPTH = 42;
 /// @dev Number of frontier commitments kept in history.
 uint128 constant MMR_HISTORY_SIZE = 256;
 
-/// @dev `boundParamsHash`, `operationHash`, `histRanks`, `histDepth`, `histCount`.
-uint128 constant N_CONST = 5;
+/// @dev `boundParamsHash`, `operationHash`, `histCount`.
+uint128 constant N_CONST = 3;
 uint128 constant N_INPUTS = 5;
 uint128 constant N_OUTPUTS = 5;
 uint128 constant N_WITHDRAWALS = 2;

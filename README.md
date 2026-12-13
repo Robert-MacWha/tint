@@ -6,6 +6,13 @@ Tint is an EVM-focused, UTXO-based proof-of-concept privacy protocol similar to 
 - **Arbitrary note ownership rules**: multisigs, timelocks, hardware wallets, p2p swaps, p2p bridging, ...
 - **Sponsorship interop**: pay gas with shielded funds via ERC-4337 paymasters (EIP-8141 planned).
 
+## Security Notice: BN254
+
+On 2026-12-06 the Ethereum Foundation advised that the BN254 curve [should be treated as insecure](https://blog.ethereum.org/2026/12/06/bn254-security-warning), including against classical attackers. Tint's verifiers (`TintVerifier`, `PasswordVerifier`, `MultisigVerifier`) are Groth16 over BN254, so a forged proof could spend any note. Do not deploy Tint with funds you are not willing to lose.
+
+- **Affected:** the Groth16 proofs, their verifiers and the BN254 pairing precompiles they call.
+- **Not affected:** Poseidon2 over the BN254 scalar field (note commitments, nullifiers, the skew-MMR). These are hashes and do not rely on the curve.
+
 ## Requirements
 
 **nix / nixos:** `nix develop` (or direnv via `.envrc`)
